@@ -587,8 +587,8 @@
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               <div class="inline-flex rounded-lg bg-white dark:bg-navy-900 p-0.5 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold">
-                <button type="button" data-apa-mode="th" class="modal-apa-tab px-2.5 py-1 rounded-md bg-navy-900 text-white dark:bg-amber-600 transition">APA (ไทย)</button>
-                <button type="button" data-apa-mode="en" class="modal-apa-tab px-2.5 py-1 rounded-md text-slate-600 dark:text-slate-300 hover:text-navy-900 dark:hover:text-white transition">APA (EN)</button>
+                <button type="button" data-apa-mode="orig" class="modal-apa-tab px-2.5 py-1 rounded-md bg-navy-900 text-white dark:bg-amber-600 transition">ต้นฉบับ (APA)</button>
+                <button type="button" data-apa-mode="th" class="modal-apa-tab px-2.5 py-1 rounded-md text-slate-600 dark:text-slate-300 hover:text-navy-900 dark:hover:text-white transition">ภาษาไทย (พ.ศ.)</button>
                 <button type="button" data-apa-mode="intext" class="modal-apa-tab px-2.5 py-1 rounded-md text-slate-600 dark:text-slate-300 hover:text-navy-900 dark:hover:text-white transition">ในเนื้อหา</button>
               </div>
               <button id="modalCopyApaBtn" type="button"
@@ -835,8 +835,8 @@
       }
     }
 
-    // --- APA 7th Edition Citation Engine ---
-    let currentModalApaMode = 'th';
+    // --- APA 7th Edition Citation Engine (Original Source Documents) ---
+    let currentModalApaMode = 'orig';
 
     function stripTrailingPeriod(s) {
       return String(s || '').trim().replace(/\.+$/, '');
@@ -855,75 +855,79 @@
       });
     }
 
+    function isNativeThaiOriginal(manual) {
+      return String(manual && manual.doc_type || '').trim() === 'เอกสารภาษาไทย (PDF)';
+    }
+
+    function extractUnDocSymbol(manual) {
+      const th = String(manual && manual.title_th || '');
+      const en = String(manual && manual.title_en || '');
+      const m = th.match(/\((A\/HRC\/[^)]+|E\/CN\.4\/[^)]+|CCPR\/[^)]+)\)/);
+      if (m && !en.includes(m[1])) return ` (UN Doc. ${m[1]})`;
+      return '';
+    }
+
     function buildManualApa(manual, mode) {
       if (!manual) return { plain: '', html: '' };
-      const org = stripTrailingPeriod(manual.org || 'องค์กรผู้จัดทำ');
-      const m = mode || 'th';
+      const org = stripTrailingPeriod(manual.org || 'Organization');
+      const nativeThai = isNativeThaiOriginal(manual);
+      const m = mode || 'orig';
+
       if (m === 'intext') {
-        const yTh = formatApaYear(manual.year, 'th');
-        const yEn = formatApaYear(manual.year, 'en');
-        const plain = `ไทย — ในวงเล็บ: (${org}, ${yTh}) | ในประโยค: ${org} (${yTh})\nEN — Parenthetical: (${org}, ${yEn}) | Narrative: ${org} (${yEn})`;
+        const yOrig = formatApaYear(manual.year, nativeThai ? 'th' : 'en');
+        const yAlt = formatApaYear(manual.year, nativeThai ? 'en' : 'th');
+        const origLabel = nativeThai ? 'ต้นฉบับ (ไทย)' : 'ต้นฉบับ (EN)';
+        const altLabel = nativeThai ? 'EN' : 'ไทย (พ.ศ.)';
+        const plain = `${origLabel} — ในวงเล็บ: (${org}, ${yOrig}) | ในประโยค: ${org} (${yOrig})\n${altLabel} — ในวงเล็บ: (${org}, ${yAlt}) | ในประโยค: ${org} (${yAlt})`;
         const html = `<div class="space-y-1.5" style="padding-left:0;text-indent:0;">` +
-          `<div><span class="font-bold text-amber-700 dark:text-amber-400">ไทย (ในวงเล็บ):</span> (${escapeHtml(org)}, ${escapeHtml(yTh)}) &nbsp;|&nbsp; <span class="font-bold text-amber-700 dark:text-amber-400">ในประโยค:</span> ${escapeHtml(org)} (${escapeHtml(yTh)})</div>` +
-          `<div><span class="font-bold text-slate-600 dark:text-slate-400">EN (Parenthetical):</span> (${escapeHtml(org)}, ${escapeHtml(yEn)}) &nbsp;|&nbsp; <span class="font-bold text-slate-600 dark:text-slate-400">Narrative:</span> ${escapeHtml(org)} (${escapeHtml(yEn)})</div>` +
+          `<div><span class="font-bold text-amber-700 dark:text-amber-400">${escapeHtml(origLabel)} ในวงเล็บ:</span> (${escapeHtml(org)}, ${escapeHtml(yOrig)}) &nbsp;|&nbsp; <span class="font-bold text-amber-700 dark:text-amber-400">ในประโยค:</span> ${escapeHtml(org)} (${escapeHtml(yOrig)})</div>` +
+          `<div><span class="font-bold text-slate-600 dark:text-slate-400">${escapeHtml(altLabel)} ในวงเล็บ:</span> (${escapeHtml(org)}, ${escapeHtml(yAlt)}) &nbsp;|&nbsp; <span class="font-bold text-slate-600 dark:text-slate-400">ในประโยค:</span> ${escapeHtml(org)} (${escapeHtml(yAlt)})</div>` +
           `</div>`;
         return { plain, html };
       }
-      if (m === 'en') {
-        const yEn = formatApaYear(manual.year, 'en');
-        const titleEn = stripTrailingPeriod(manual.title_en || manual.title_th || '');
-        const url = manual.source_url || manual.folder_url || '';
-        const plain = `${org}. (${yEn}). ${titleEn}.${url ? ' ' + url : ''}`;
-        const html = `${escapeHtml(org)}. (${escapeHtml(yEn)}). <em>${escapeHtml(titleEn)}</em>.${url ? ' ' + escapeHtml(url) : ''}`;
+
+      const sourceUrl = String(manual.source_url || '').trim();
+      const urlSuffix = sourceUrl ? ' ' + sourceUrl : '';
+      const urlHtmlSuffix = sourceUrl ? ' ' + escapeHtml(sourceUrl) : '';
+
+      if (m === 'th') {
+        const yTh = formatApaYear(manual.year, 'th');
+        const titleTh = stripTrailingPeriod(manual.title_th || manual.title_en || '');
+        const plain = `${org}. (${yTh}). ${titleTh}.${urlSuffix}`;
+        const html = `${escapeHtml(org)}. (${escapeHtml(yTh)}). <em>${escapeHtml(titleTh)}</em>.${urlHtmlSuffix}`;
         return { plain, html };
       }
-      // Default: Thai APA 7th
-      const yTh = formatApaYear(manual.year, 'th');
-      const titleTh = stripTrailingPeriod(manual.title_th || manual.title_en || '');
-      const isTranslation = String(manual.doc_type || '').includes('ฉบับแปล');
-      const bracket = isTranslation ? ' [ฉบับแปลภาษาไทย]' : ' [เอกสารอิเล็กทรอนิกส์]';
-      const url = manual.folder_url || manual.source_url || '';
-      const plain = `${org}. (${yTh}). ${titleTh}${bracket}.${url ? ' ' + url : ''}`;
-      const html = `${escapeHtml(org)}. (${escapeHtml(yTh)}). <em>${escapeHtml(titleTh)}</em>${escapeHtml(bracket)}.${url ? ' ' + escapeHtml(url) : ''}`;
-      return { plain, html };
+
+      // Default ('orig'): Cite the original published source document directly (with source_url when available)
+      if (nativeThai) {
+        const yTh = formatApaYear(manual.year, 'th');
+        const titleTh = stripTrailingPeriod(manual.title_th || manual.title_en || '');
+        const plain = `${org}. (${yTh}). ${titleTh}.${urlSuffix}`;
+        const html = `${escapeHtml(org)}. (${escapeHtml(yTh)}). <em>${escapeHtml(titleTh)}</em>.${urlHtmlSuffix}`;
+        return { plain, html };
+      } else {
+        const yEn = formatApaYear(manual.year, 'en');
+        const titleEn = stripTrailingPeriod(manual.title_en || manual.title_th || '');
+        const docSym = extractUnDocSymbol(manual);
+        const plain = `${org}. (${yEn}). ${titleEn}${docSym}.${urlSuffix}`;
+        const html = `${escapeHtml(org)}. (${escapeHtml(yEn)}). <em>${escapeHtml(titleEn)}</em>${escapeHtml(docSym)}.${urlHtmlSuffix}`;
+        return { plain, html };
+      }
     }
 
     function buildFileApa(file, mode) {
       if (!file) return { plain: '', html: '' };
-      const manual = LIBRARY_DATA.manuals.find(x => x.code === file.code) || {};
-      const org = stripTrailingPeriod(manual.org || 'องค์กรผู้จัดทำ');
-      const m = mode || 'th';
-      const isComplete = String(file.part || '').trim() === 'ฉบับสมบูรณ์';
-      const partSuffix = !isComplete && file.part
-        ? ` (${stripTrailingPeriod(file.part)}${file.scope ? ': ' + stripTrailingPeriod(file.scope) : ''})`
-        : '';
-      if (m === 'intext') {
-        return buildManualApa(manual, 'intext');
-      }
-      if (m === 'en') {
-        const yEn = formatApaYear(manual.year, 'en');
-        const titleEn = stripTrailingPeriod(manual.title_en || file.manual_short || file.scope || '');
-        const url = file.doc_url || manual.source_url || manual.folder_url || '';
-        const plain = `${org}. (${yEn}). ${titleEn}${partSuffix}.${url ? ' ' + url : ''}`;
-        const html = `${escapeHtml(org)}. (${escapeHtml(yEn)}). <em>${escapeHtml(titleEn)}</em>${escapeHtml(partSuffix)}.${url ? ' ' + escapeHtml(url) : ''}`;
-        return { plain, html };
-      }
-      // Default: Thai APA 7th
-      const yTh = formatApaYear(manual.year, 'th');
-      const titleTh = stripTrailingPeriod(manual.title_th || file.manual_short || file.scope || '');
-      const isTranslation = String(file.doc_type || manual.doc_type || '').includes('ฉบับแปล');
-      const bracket = isTranslation ? ' [ฉบับแปลภาษาไทย]' : ' [เอกสารอิเล็กทรอนิกส์]';
-      const url = file.doc_url || manual.folder_url || '';
-      const plain = `${org}. (${yTh}). ${titleTh}${partSuffix}${bracket}.${url ? ' ' + url : ''}`;
-      const html = `${escapeHtml(org)}. (${escapeHtml(yTh)}). <em>${escapeHtml(titleTh)}</em>${escapeHtml(partSuffix)}${escapeHtml(bracket)}.${url ? ' ' + escapeHtml(url) : ''}`;
-      return { plain, html };
+      const manual = LIBRARY_DATA.manuals.find(x => x.code === file.code);
+      if (!manual) return { plain: '', html: '' };
+      // Always cite the original parent source document directly
+      return buildManualApa(manual, mode || 'orig');
     }
 
     function renderModalApa(code, mode) {
       const manual = LIBRARY_DATA.manuals.find(x => x.code === code);
       const previewEl = document.getElementById('modalApaPreview');
       if (!manual || !previewEl) return;
-      currentModalApaMode = mode || currentModalApaMode || 'th';
+      currentModalApaMode = mode || currentModalApaMode || 'orig';
       const cite = buildManualApa(manual, currentModalApaMode);
       previewEl.innerHTML = cite.html;
       previewEl.classList.toggle('apa-hanging', currentModalApaMode !== 'intext');
@@ -1663,7 +1667,7 @@
 
       const modal = document.getElementById('manualModal');
       modal.dataset.activeCode = code;
-      renderModalApa(code, 'th');
+      renderModalApa(code, 'orig');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
       refreshIcons();
@@ -2031,18 +2035,25 @@
 
       document.getElementById('copyAllBookmarksApaBtn').addEventListener('click', () => {
         if (!state.bookmarks.length) { showToast('ยังไม่มีรายการที่บันทึกไว้'); return; }
-        const items = state.bookmarks.map(key => {
+        const seenCodes = new Set();
+        const items = [];
+        state.bookmarks.forEach(key => {
+          let code = '';
           if (key.startsWith('M:')) {
-            const m = LIBRARY_DATA.manuals.find(x => x.code === key.slice(2));
-            return m ? buildManualApa(m, 'th') : null;
+            code = key.slice(2);
           } else {
             const f = LIBRARY_DATA.files.find(x => x.id === key.slice(2));
-            return f ? buildFileApa(f, 'th') : null;
+            if (f) code = f.code;
           }
-        }).filter(Boolean).sort((a, b) => a.plain.localeCompare(b.plain, 'th'));
+          if (!code || seenCodes.has(code)) return;
+          seenCodes.add(code);
+          const m = LIBRARY_DATA.manuals.find(x => x.code === code);
+          if (m) items.push(buildManualApa(m, 'orig'));
+        });
+        items.sort((a, b) => a.plain.localeCompare(b.plain, 'en'));
         const plainAll = items.map(x => x.plain).join('\n\n');
         const htmlAll = items.map(x => `<p style="padding-left:2em;text-indent:-2em;margin:0 0 8pt 0;">${x.html}</p>`).join('');
-        copyText(plainAll, `คัดลอกบรรณานุกรม APA ${items.length} รายการแล้ว`, htmlAll);
+        copyText(plainAll, `คัดลอกบรรณานุกรม APA ต้นฉบับ ${items.length} รายการแล้ว`, htmlAll);
       });
 
       document.getElementById('modalCopyApaBtn').addEventListener('click', () => {
@@ -2050,7 +2061,7 @@
         const manual = LIBRARY_DATA.manuals.find(x => x.code === code);
         if (!manual) return;
         const cite = buildManualApa(manual, currentModalApaMode);
-        const label = currentModalApaMode === 'en' ? 'APA (EN)' : (currentModalApaMode === 'intext' ? 'การอ้างอิงในเนื้อหา' : 'APA (ไทย)');
+        const label = currentModalApaMode === 'orig' ? 'อ้างอิง APA (ต้นฉบับ)' : (currentModalApaMode === 'intext' ? 'การอ้างอิงในเนื้อหา' : 'อ้างอิง APA (ภาษาไทย)');
         copyText(cite.plain, `คัดลอก${label} เรียบร้อยแล้ว`, currentModalApaMode === 'intext' ? null : cite.html);
       });
 
@@ -2149,8 +2160,8 @@
         if (citeManualBtn) {
           const m = LIBRARY_DATA.manuals.find(x => x.code === citeManualBtn.dataset.citeManual);
           if (m) {
-            const cite = buildManualApa(m, 'th');
-            copyText(cite.plain, `คัดลอกอ้างอิง APA คู่มือ #${m.code} แล้ว`, cite.html);
+            const cite = buildManualApa(m, 'orig');
+            copyText(cite.plain, `คัดลอกอ้างอิง APA ต้นฉบับคู่มือ #${m.code} แล้ว`, cite.html);
           }
           return;
         }
@@ -2159,8 +2170,8 @@
         if (citeFileBtn) {
           const f = LIBRARY_DATA.files.find(x => x.id === citeFileBtn.dataset.citeFile);
           if (f) {
-            const cite = buildFileApa(f, 'th');
-            copyText(cite.plain, `คัดลอกอ้างอิง APA ไฟล์ #${f.code} (${f.part}) แล้ว`, cite.html);
+            const cite = buildFileApa(f, 'orig');
+            copyText(cite.plain, `คัดลอกอ้างอิง APA ต้นฉบับคู่มือ #${f.code} แล้ว`, cite.html);
           }
           return;
         }
